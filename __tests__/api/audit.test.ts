@@ -140,7 +140,11 @@ describe('POST /api/audit', () => {
     const res = await POST(formRequest(form));
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ...fakeResult, bioStaleness: null });
+    expect(await res.json()).toEqual({
+      ...fakeResult,
+      bioStaleness: null,
+      auditId: expect.any(String),
+    });
     expect(runProfileAudit).toHaveBeenCalledWith(
       expect.any(Array),
       undefined,
@@ -204,6 +208,27 @@ describe('POST /api/audit', () => {
       expect.stringContaining('insert into audits'),
       expect.arrayContaining(['Founder @brandname • LA • Featured in Forbes'])
     );
+  });
+
+  it('still returns the audit, with no id to link to, when saving fails', async () => {
+    const { getCurrentUserId } = await import('@/lib/auth');
+    const { runProfileAudit } = await import('@/lib/anthropic');
+    const { query } = await import('@/lib/db');
+    vi.mocked(getCurrentUserId).mockResolvedValueOnce('user-1');
+    await allowRateLimit();
+    vi.mocked(runProfileAudit).mockResolvedValueOnce({
+      result: { overallScore: 80, headline: 'Solid set' },
+      transcribedBio: null,
+    } as never);
+    vi.mocked(query).mockRejectedValueOnce(new Error('db down'));
+    const { POST } = await import('@/app/api/audit/route');
+    const form = new FormData();
+    form.append('photos', photoFile());
+
+    const res = await POST(formRequest(form));
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).auditId).toBeNull();
   });
 
   it('returns 502 without persisting when the model call fails', async () => {

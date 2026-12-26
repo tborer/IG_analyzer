@@ -21,6 +21,9 @@ export default function DashboardNav() {
         <Link href="/dashboard" className="eyebrow text-mist hover:text-bone transition-colors">
           New audit
         </Link>
+        <Link href="/dashboard/photos" className="eyebrow text-mist hover:text-bone transition-colors">
+          Pick photos
+        </Link>
         <Link href="/dashboard/history" className="eyebrow text-mist hover:text-bone transition-colors">
           History
         </Link>

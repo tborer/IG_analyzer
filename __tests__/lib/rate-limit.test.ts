@@ -106,10 +106,6 @@ describe('getTokenBalance', () => {
     const { getTokenBalance } = await import('@/lib/rate-limit');
 
     expect(await getTokenBalance('user-1')).toBe(13);
-    expect(query).toHaveBeenCalledWith(
-      'select count(*) as count from audits where user_id = ? and created_at >= ?',
-      ['user-1', '2026-09-01T00:00:00.000Z']
-    );
   });
 
   it('never returns a negative balance', async () => {

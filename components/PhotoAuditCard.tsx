@@ -17,26 +17,33 @@ export default function PhotoAuditCard({
   rank,
 }: {
   audit: PhotoAudit;
-  previewUrl: string;
+  previewUrl?: string;
   rank?: number;
 }) {
   return (
     <div className="border border-hair rounded-lg bg-inkraised overflow-hidden flex flex-col">
-      <div className="relative aspect-[4/5] bg-black/30">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={previewUrl}
-          alt={`Photo ${audit.index + 1}`}
-          loading="lazy"
-          decoding="async"
-          className="w-full h-full object-cover"
-        />
-        {rank !== undefined && (
-          <div className="absolute top-2 left-2 font-mono text-xs bg-ink/80 border border-hair rounded px-1.5 py-0.5 text-bone">
-            #{rank}
-          </div>
-        )}
-      </div>
+      {previewUrl ? (
+        <div className="relative aspect-[4/5] bg-black/30">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={previewUrl}
+            alt={`Photo ${audit.index + 1}`}
+            loading="lazy"
+            decoding="async"
+            className="w-full h-full object-cover"
+          />
+          {rank !== undefined && (
+            <div className="absolute top-2 left-2 font-mono text-xs bg-ink/80 border border-hair rounded px-1.5 py-0.5 text-bone">
+              #{rank}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="px-4 pt-4 flex items-center justify-between eyebrow text-mist">
+          <span>Photo {audit.index + 1}</span>
+          {rank !== undefined && <span className="text-bone">#{rank}</span>}
+        </div>
+      )}
       <div className="p-4 flex flex-col gap-3 flex-1">
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-col gap-1.5 items-start">

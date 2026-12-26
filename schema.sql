@@ -67,3 +67,23 @@ CREATE TABLE IF NOT EXISTS email_verification_tokens (
   expires_at TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Which action-plan items a user has ticked off, per audit. The items
+-- themselves are derived from the immutable audit result
+-- (lib/action-plan.ts), so only completion is stored.
+CREATE TABLE IF NOT EXISTS plan_progress (
+  audit_id TEXT NOT NULL,
+  item_key TEXT NOT NULL,
+  completed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (audit_id, item_key)
+);
+
+-- Backlog photo picker results. Photos are never stored, only the written
+-- plan. Each row spends one token, exactly like a row in audits.
+CREATE TABLE IF NOT EXISTS photo_plans (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  photo_count INTEGER NOT NULL,
+  result TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);

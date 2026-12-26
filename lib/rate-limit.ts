@@ -13,6 +13,10 @@ export const FREE_TOKEN_GRANT = 1;
 // (or run up API cost) in one burst.
 const DAILY_ABUSE_CAP = 10;
 
+// Everything that spends a token: an audit or a photo plan, one each.
+const USAGE_ROWS =
+  'select created_at from audits where user_id = ? union all select created_at from photo_plans where user_id = ?';
+
 // §4.6 decision: a past_due subscription stays effectively paid for 3 days
 // past its current_period_end before demoting to free -- covers a
 // temporarily failed card without immediately cutting access, matching
@@ -68,10 +72,10 @@ interface TokenRow {
 
 /**
  * Tokens remaining in the current period. Derived by counting `audits`
- * rows since token_period_start rather than a decremented counter --
+ * and `photo_plans` rows since token_period_start rather than a decremented counter --
  * avoids read-then-write races on concurrent requests and matches how
- * the rest of this schema treats `audits` as the append-only source of
- * truth for usage.
+ * the rest of this schema treats those tables as the append-only source
+ * of truth for usage.
  *
  * Every user, however they became "paid" (a real Stripe subscription or
  * the manual `plan = 'paid'` override), is gated by these same columns --
@@ -91,9 +95,12 @@ export async function getTokenBalance(userId: string): Promise<number> {
   const allotment = user.token_allotment ?? 0;
   if (!user.token_period_start) return allotment;
 
+  // datetime() on both sides: created_at is "YYYY-MM-DD HH:MM:SS" while
+  // token_period_start is ISO ("...T...Z"). Compared as raw text, ' ' sorts
+  // before 'T', so usage on the period's first day would never be counted.
   const usedRows = await query<{ count: number }>(
-    'select count(*) as count from audits where user_id = ? and created_at >= ?',
-    [userId, user.token_period_start]
+    `select count(*) as count from (${USAGE_ROWS}) where datetime(created_at) >= datetime(?)`,
+    [userId, userId, user.token_period_start]
   );
   const used = Number(usedRows[0]?.count ?? 0);
   return Math.max(allotment - used, 0);
@@ -108,8 +115,8 @@ export async function canRunAudit(
   }
 
   const dayRows = await query<{ count: number }>(
-    "select count(*) as count from audits where user_id = ? and created_at >= datetime('now', 'start of day')",
-    [userId]
+    `select count(*) as count from (${USAGE_ROWS}) where datetime(created_at) >= datetime('now', 'start of day')`,
+    [userId, userId]
   );
   if (Number(dayRows[0]?.count ?? 0) >= DAILY_ABUSE_CAP) {
     return { allowed: false, reason: 'daily_cap' };
