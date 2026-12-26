@@ -23,13 +23,9 @@ async function ensureColumn(table, column, definition) {
 }
 
 try {
-  const statements = sql
-    .split(';')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  for (const statement of statements) {
-    await client.execute(statement);
-  }
+  // Let the database parse the file: splitting on ';' ourselves breaks on
+  // any semicolon inside a comment.
+  await client.executeMultiple(sql);
 
   // active | past_due | canceled | incomplete | null
   await ensureColumn('users', 'subscription_status', 'TEXT');

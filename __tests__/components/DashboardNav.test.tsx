@@ -21,6 +21,10 @@ describe('DashboardNav', () => {
     render(<DashboardNav />);
 
     expect(screen.getByRole('link', { name: 'New audit' })).toHaveAttribute('href', '/dashboard');
+    expect(screen.getByRole('link', { name: 'Pick photos' })).toHaveAttribute(
+      'href',
+      '/dashboard/photos'
+    );
     expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute(
       'href',
       '/dashboard/history'

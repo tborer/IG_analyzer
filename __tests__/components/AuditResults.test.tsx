@@ -35,6 +35,7 @@ const fullResult: AuditResult = {
   },
   contentStrategy: ['Post more candid shots'],
   topActions: ['Replace the group photo as the lead image'],
+  actionPlan: [],
   bioStaleness: { streak: 3, note: 'Same bio for the last 3 audits' },
 };
 
@@ -72,6 +73,16 @@ describe('AuditResults', () => {
     // core layout (overall score, coverage, photos) still does.
     expect(screen.getByText('Strong foundation, needs a sharper opener')).toBeInTheDocument();
     expect(screen.getByText('Photos to feature')).toBeInTheDocument();
+  });
+
+  it('shows a saved audit without previews, and never claims photos went unscored', () => {
+    render(<AuditResults result={fullResult} />);
+
+    expect(screen.getByText('Photo 1')).toBeInTheDocument();
+    expect(screen.getByText('Adventurous')).toBeInTheDocument();
+    expect(screen.getByText(/don.t store screenshots/)).toBeInTheDocument();
+    expect(screen.queryByText(/couldn.t be scored/)).not.toBeInTheDocument();
+    expect(document.querySelector('img')).toBeNull();
   });
 
   it('flags photos that could not be matched to a preview URL (edge case)', () => {

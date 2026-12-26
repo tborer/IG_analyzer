@@ -1,13 +1,14 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import AuditResults, { AuditResult } from './AuditResults';
-import { compressImages } from '@/lib/image-client';
+import PhotoInputGrid from './PhotoInputGrid';
+import UploadError, { postUpload, UploadFailure } from './UploadError';
+import { usePhotoFiles } from './usePhotoFiles';
 import { trackEvent } from '@/lib/analytics';
 
-const MAX_PHOTOS = 12;
-const MAX_TOTAL_BYTES = 4 * 1024 * 1024; // stay comfortably under Vercel's request-body ceiling
+type SavedResult = AuditResult & { auditId: string | null };
 
 const PLATFORMS = ['Instagram', 'TikTok', 'X / Twitter', 'Facebook', 'LinkedIn', 'Other'];
 
@@ -22,84 +23,30 @@ export default function UploadForm({ otherPlatformsEnabled = false }: { otherPla
   const availablePlatforms = otherPlatformsEnabled ? PLATFORMS : [PLATFORMS[0]];
   const [platform, setPlatform] = useState(availablePlatforms[0]);
   const [customPlatform, setCustomPlatform] = useState('');
-  const [files, setFiles] = useState<File[]>([]);
-  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
+  const photos = usePhotoFiles();
   const [bio, setBio] = useState('');
   const [loading, setLoading] = useState(false);
-  const [compressing, setCompressing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [errorCta, setErrorCta] = useState<'upgrade' | 'billing' | null>(null);
-  const [result, setResult] = useState<AuditResult | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  // Revoke any outstanding object URLs when the component unmounts.
-  useEffect(() => {
-    return () => previewUrls.forEach((url) => URL.revokeObjectURL(url));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  function replaceFiles(next: File[]) {
-    setPreviewUrls((prevUrls) => {
-      prevUrls.forEach((url) => URL.revokeObjectURL(url));
-      return next.map((f) => URL.createObjectURL(f));
-    });
-    setFiles(next);
-  }
-
-  async function handleFiles(list: FileList | null) {
-    if (!list || list.length === 0) return;
-    setError(null);
-    setCompressing(true);
-    try {
-      const compressed = await compressImages(Array.from(list));
-      replaceFiles([...files, ...compressed].slice(0, MAX_PHOTOS));
-    } finally {
-      setCompressing(false);
-    }
-  }
-
-  function removeAt(i: number) {
-    replaceFiles(files.filter((_, idx) => idx !== i));
-  }
+  const [failure, setFailure] = useState<UploadFailure | null>(null);
+  const [result, setResult] = useState<SavedResult | null>(null);
 
   async function submit() {
-    if (files.length === 0) {
-      setError('Add at least one screenshot.');
+    const invalid = photos.validate('screenshot');
+    if (invalid) {
+      setFailure({ message: invalid });
       return;
     }
-    const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
-    if (totalBytes > MAX_TOTAL_BYTES) {
-      setError('Your screenshots are still too large after compression — remove one or two and try again.');
-      return;
-    }
-    setError(null);
-    setErrorCta(null);
+    setFailure(null);
     setLoading(true);
-    setResult(null);
     trackEvent('audit_submitted');
-    try {
-      const form = new FormData();
-      files.forEach((f) => form.append('photos', f));
-      if (bio.trim()) form.append('bio', bio.trim());
-      const resolvedPlatform = platform === 'Other' ? customPlatform.trim() || 'Other' : platform;
-      form.append('platform', resolvedPlatform);
+    const form = new FormData();
+    photos.files.forEach((f) => form.append('photos', f));
+    if (bio.trim()) form.append('bio', bio.trim());
+    form.append('platform', platform === 'Other' ? customPlatform.trim() || 'Other' : platform);
 
-      const res = await fetch('/api/audit', { method: 'POST', body: form });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        // §4.11: turn the rate-limit wall into a conversion opportunity,
-        // and give a past_due user a distinct path to fix billing.
-        if (body.billingIssue) setErrorCta('billing');
-        else if (body.upgrade) setErrorCta('upgrade');
-        throw new Error(body.error || `Request failed (${res.status})`);
-      }
-      const data: AuditResult = await res.json();
-      setResult(data);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
+    const response = await postUpload<SavedResult>('/api/audit', form);
+    if (response.ok) setResult(response.data);
+    else setFailure(response.failure);
+    setLoading(false);
   }
 
   if (result) {
@@ -111,7 +58,16 @@ export default function UploadForm({ otherPlatformsEnabled = false }: { otherPla
         >
           ← Run another audit
         </button>
-        <AuditResults result={result} previewUrls={previewUrls} />
+        {result.auditId && (
+          <Link
+            href={`/dashboard/history/${result.auditId}`}
+            className="flex items-center justify-between gap-4 border border-brass/40 rounded-lg bg-brass/5 p-4 mb-10 text-sm text-bone/90 hover:border-brass transition-colors"
+          >
+            <span>Your audit is saved, with a 4-week plan to work through.</span>
+            <span className="text-brass shrink-0">Open your plan →</span>
+          </Link>
+        )}
+        <AuditResults result={result} previewUrls={photos.previewUrls} />
       </div>
     );
   }
@@ -169,44 +125,7 @@ export default function UploadForm({ otherPlatformsEnabled = false }: { otherPla
         </p>
       </div>
 
-      <div>
-        <p className="eyebrow text-mist mb-3">
-          Screenshots ({files.length}/{MAX_PHOTOS})
-        </p>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {previewUrls.map((url, i) => (
-            <div key={i} className="relative aspect-[4/5] rounded-lg overflow-hidden border border-hair group">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt="" className="w-full h-full object-cover" />
-              <button
-                onClick={() => removeAt(i)}
-                className="absolute top-1.5 right-1.5 w-8 h-8 rounded-full bg-ink/90 border border-hair text-bone text-xs flex items-center justify-center opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
-                aria-label="Remove screenshot"
-              >
-                ✕
-              </button>
-            </div>
-          ))}
-          {files.length < MAX_PHOTOS && (
-            <button
-              onClick={() => inputRef.current?.click()}
-              disabled={compressing}
-              className="aspect-[4/5] rounded-lg border border-dashed border-hair flex flex-col items-center justify-center gap-2 text-mist hover:text-brass hover:border-brass/50 transition-colors disabled:opacity-50"
-            >
-              <span className="text-2xl leading-none">{compressing ? '…' : '+'}</span>
-              <span className="eyebrow">{compressing ? 'Optimizing' : 'Add screenshot'}</span>
-            </button>
-          )}
-        </div>
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          multiple
-          className="hidden"
-          onChange={(e) => handleFiles(e.target.files)}
-        />
-      </div>
+      <PhotoInputGrid photos={photos} title="Screenshots" noun="screenshot" />
 
       <div>
         <label className="eyebrow text-mist mb-3 block" htmlFor="bio">
@@ -223,23 +142,11 @@ export default function UploadForm({ otherPlatformsEnabled = false }: { otherPla
         />
       </div>
 
-      {error && (
-        <p className="text-sm text-signal">
-          {error}
-          {errorCta && (
-            <>
-              {' '}
-              <Link href="/dashboard/settings" className="underline hover:text-brass">
-                {errorCta === 'billing' ? 'Update billing' : 'Upgrade for more audits'}
-              </Link>
-            </>
-          )}
-        </p>
-      )}
+      <UploadError failure={failure} />
 
       <button
         onClick={submit}
-        disabled={loading || compressing}
+        disabled={loading || photos.compressing}
         className="w-full sm:w-auto px-6 py-3 bg-brass text-ink font-medium rounded-lg hover:bg-brass/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
       >
         {loading ? 'Reviewing your profile…' : 'Run the audit'}

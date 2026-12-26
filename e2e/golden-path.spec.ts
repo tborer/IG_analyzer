@@ -45,10 +45,23 @@ test.describe.serial('golden path', () => {
     await expect(page.getByText('Fixture top action.')).toBeVisible();
   });
 
-  test('3. the audit appears in history', async () => {
+  test('3. the audit appears in history, opens, and its plan can be ticked off', async () => {
     await page.goto('/dashboard/history');
     await expect(page).toHaveTitle(/Past audits/);
-    await expect(page.getByText('E2E fixture result')).toBeVisible();
+    await page.getByText('E2E fixture result').click();
+
+    await expect(page).toHaveURL(/\/dashboard\/history\/[\w-]+$/);
+    await expect(page.getByText('0 of 2 done')).toBeVisible();
+    const saved = page.waitForResponse((r) => r.url().endsWith('/plan') && r.ok());
+    await page.getByRole('checkbox', { name: /Fixture bio task/ }).check();
+    await saved;
+
+    await page.reload();
+    await expect(page.getByText('1 of 2 done')).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: /Fixture bio task/ })).toBeChecked();
+
+    await page.goto('/dashboard');
+    await expect(page.getByText('Your plan: 1 of 2 done')).toBeVisible();
   });
 
   test('4. changing password works, and the old password stops working', async () => {
@@ -91,6 +104,12 @@ test.describe.serial('golden path', () => {
 
     await expect(page.getByText(/used your free token/i)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Upgrade for more audits' })).toBeVisible();
+
+    // The photo picker spends from the same balance.
+    await page.goto('/dashboard/photos');
+    await page.locator('input[type="file"]').setInputFiles(PHOTO);
+    await page.getByRole('button', { name: 'Sort my photos' }).click();
+    await expect(page.getByText(/used your free token/i)).toBeVisible();
   });
 
   test('6. logout clears the session and /dashboard redirects to /login', async () => {

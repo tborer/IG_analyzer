@@ -3,8 +3,11 @@ import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
 import { computeEmojiDensity, type EmojiDensityResult } from './emoji';
 
+// One model for every profile feature, so advice stays consistent between them.
+export const AUDIT_MODEL = 'claude-sonnet-5';
+
 let client: Anthropic | null = null;
-function getClient() {
+export function getClient() {
   if (!client) {
     const apiKey = process.env.ANTHROPIC_API_KEY;
     if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set.');
@@ -144,6 +147,14 @@ const AuditResultSchema = z.object({
     .nullable(),
   contentStrategy: z.array(z.string()),
   topActions: z.array(z.string()),
+  actionPlan: z.array(
+    z.object({
+      title: z.string(),
+      detail: z.string(),
+      week: z.number().int().describe('1 to 4'),
+      category: z.enum(['Photos', 'Bio', 'Profile', 'Content']),
+    })
+  ),
 });
 
 type RawAuditResult = z.infer<typeof AuditResultSchema>;
@@ -291,7 +302,18 @@ if photo/archetype coverage is significantly weaker than the bio (missing archet
 a weak or ambiguous lead photo), photo fixes must come before bio wordsmithing in the \
 list, and one of the actions should say so directly — a polished bio cannot compensate \
 for a weak or incomplete photo set. Only lead with bio fixes when the photo set is \
-already solid and the bio is the clearest remaining gap.`;
+already solid and the bio is the clearest remaining gap.
+
+ACTION PLAN
+"actionPlan" turns this audit into a checklist of 5 to 10 tasks the owner can tick off \
+over four weeks. Cover everything in topActions; never list the same task twice. Each task \
+is one thing that can be finished: "title" is a short imperative ("Replace the lead photo \
+with a clear solo shot"), "detail" is one or two sentences on exactly how, specific to this \
+profile. Assign weeks by effort:
+- Week 1: fixes that need no new photos (bio, display name, removing or reordering posts).
+- Weeks 2 and 3: taking and posting the missing or weak photos, most valuable first.
+- Week 4: ongoing content habits. Do not add a task about re-running this audit; the app \
+does that itself.`;
 
 export type AuditRunResult = {
   result: AuditResult;
@@ -339,6 +361,10 @@ function fakeAuditResult(photos: PhotoInput[]): AuditRunResult {
       },
       contentStrategy: ['Fixture content strategy note.'],
       topActions: ['Fixture top action.'],
+      actionPlan: [
+        { title: 'Fixture bio task', detail: 'Fixture detail.', week: 1, category: 'Bio' },
+        { title: 'Fixture photo task', detail: 'Fixture detail.', week: 2, category: 'Photos' },
+      ],
     },
     transcribedBio: 'Fixture transcribed bio.',
   };
@@ -375,15 +401,19 @@ export async function runProfileAudit(
   ];
 
   const response = await anthropic.messages.parse({
-    model: 'claude-sonnet-5',
-    max_tokens: 8000,
+    model: AUDIT_MODEL,
+    // Covers adaptive thinking as well as the JSON, so a 12-photo audit with
+    // its action plan needs the headroom.
+    max_tokens: 16000,
     system: SYSTEM_PROMPT,
     messages: [{ role: 'user', content: userContent }],
     output_config: { format: zodOutputFormat(AuditResultSchema) },
   });
 
   if (!response.parsed_output) {
-    throw new Error('Model returned output that did not match the expected schema.');
+    throw new Error(
+      `Model returned output that did not match the expected schema (stop_reason: ${response.stop_reason}).`
+    );
   }
   const raw = response.parsed_output;
   let bio: AuditResult['bio'] = null;

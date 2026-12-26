@@ -1,31 +1,9 @@
 import ScoreDial from './ScoreDial';
-import PhotoAuditCard, { PhotoAudit } from './PhotoAuditCard';
+import type { AuditResult } from '@/lib/audit-result';
+import PhotoAuditCard from './PhotoAuditCard';
 import CoverageChecklist from './CoverageChecklist';
 
-export type AuditResult = {
-  overallScore: number;
-  headline: string;
-  profileCoverage: { aspect: string; covered: boolean; note: string }[];
-  avatar: { score: number; identifiable: boolean; issues: string[]; note: string } | null;
-  displayName: { value: string; usesRealName: boolean; note: string } | null;
-  profileHeader: { score: number; notes: string[] } | null;
-  gridCohesion: { score: number; notes: string[] } | null;
-  photos: PhotoAudit[];
-  recommendedOrder: number[];
-  photoArchetypeCoverage: { archetype: string; covered: boolean; recommendation: string }[];
-  bio: {
-    score: number;
-    feedback: string;
-    closestArchetype: string;
-    rewriteSuggestion: string;
-    redFlags: { flag: string; present: boolean; note: string }[];
-    link: { present: boolean; value: string | null; signalsStatus: boolean; note: string };
-    emojiDensity: { emojiCount: number; totalGraphemes: number; ratio: number; verdict: 'clean' | 'moderate' | 'heavy' } | null;
-  } | null;
-  contentStrategy: string[];
-  topActions: string[];
-  bioStaleness: { streak: number; note: string } | null;
-};
+export type { AuditResult };
 
 function ScoredNotesCard({
   title,
@@ -57,11 +35,13 @@ export default function AuditResults({
   previewUrls,
 }: {
   result: AuditResult;
-  previewUrls: string[];
+  // Omitted for a saved audit: screenshots are never stored, so there is
+  // nothing to preview.
+  previewUrls?: string[];
 }) {
   const byIndex = new Map(result.photos.map((p) => [p.index, p]));
   const scoredPhotos = new Set(result.photos.map((p) => p.index));
-  const unscoredCount = previewUrls.length - scoredPhotos.size;
+  const unscoredCount = previewUrls ? previewUrls.length - scoredPhotos.size : 0;
 
   return (
     <div className="space-y-10">
@@ -138,11 +118,16 @@ export default function AuditResults({
             {unscoredCount} photo{unscoredCount > 1 ? 's' : ''} couldn&apos;t be scored — try re-running the audit.
           </p>
         )}
+        {!previewUrls && (
+          <p className="text-sm text-mist mb-4">
+            We don&apos;t store screenshots, so photos are numbered in the order you uploaded them.
+          </p>
+        )}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
           {result.recommendedOrder.map((idx, rank) => {
             const audit = byIndex.get(idx);
-            const url = previewUrls[idx];
-            if (!audit || !url) return null;
+            const url = previewUrls?.[idx];
+            if (!audit || (previewUrls && !url)) return null;
             return <PhotoAuditCard key={idx} audit={audit} previewUrl={url} rank={rank + 1} />;
           })}
         </div>
@@ -187,8 +172,12 @@ export default function AuditResults({
           <p className="text-sm text-bone/90 font-body italic border-l-2 border-brass/50 pl-4 mb-4">
             {result.bio.rewriteSuggestion}
           </p>
-          <p className="eyebrow text-brass mb-2">Link</p>
-          <p className="text-sm text-bone/85">{result.bio.link.note}</p>
+          {result.bio.link && (
+            <>
+              <p className="eyebrow text-brass mb-2">Link</p>
+              <p className="text-sm text-bone/85">{result.bio.link.note}</p>
+            </>
+          )}
         </div>
       )}
 

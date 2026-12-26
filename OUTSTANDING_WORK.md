@@ -1818,6 +1818,19 @@ send), not just surfaced once.
 
 ---
 
+## 7. After the audit: makeover features
+
+Saved audits, before/after comparison, the 4-week action plan and the photo
+picker shipped 2026-12-26. What follows them (audit by handle, shot list,
+goals and context, stories and Highlights), plus the positioning and pricing
+review, is planned in `NEXT_STEPS_PLAN.md`.
+
+**DECISION (2026-12-26):** a photo-picker run spends one token from the same
+balance as audits. Lowest-risk default for API cost; open to change in the
+pricing review.
+
+---
+
 ## Suggested sequencing
 
 1. **Carried-over hardening (§1)** first — small, self-contained, and the

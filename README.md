@@ -84,7 +84,8 @@ the remaining SEO work), see
 - Token model (2026-09-21, replacing a flat daily cap): a signed-up user
   gets one free token, granted once at signup and never reset. A paid
   subscriber gets 20 tokens, reset on every successful Stripe invoice
-  (`lib/rate-limit.ts`). Usage is derived by counting `audits` rows since
+  (`lib/rate-limit.ts`). An audit and a photo-picker run each spend one.
+  Usage is derived by counting `audits` and `photo_plans` rows since
   `token_period_start` rather than a decremented counter, avoiding
   read-then-write races. A small daily cap (10/day) applies independently
   of token balance, purely as an abuse guard. Returns 429 with a
@@ -93,8 +94,13 @@ the remaining SEO work), see
 **Dashboard**
 - `/dashboard` — submit a new audit and view the rendered result; shows a
   "resend verification email" banner until the account's email is verified.
-- `/dashboard/history` — past audits (headline, score, date) for the
-  signed-in user, newest first.
+- `/dashboard/history` — past audits and photo plans, newest first.
+- `/dashboard/history/[id]` — a saved audit: its 4-week action plan with
+  saved progress, a comparison with any earlier audit, and the full result
+  (without photos, which are never stored).
+- `/dashboard/photos` — photo picker: upload unposted photos and get a
+  placement (grid, story, Highlight, skip), posting order and captions,
+  guided by the latest audit. Saved plans open at `/dashboard/photos/[id]`.
 - `/dashboard/settings` — change password and manage billing.
 
 **Billing**
@@ -118,7 +124,8 @@ the remaining SEO work), see
   via Plausible's HTTP Events API for conversion-critical events that
   shouldn't be lost to ad blockers). No-ops entirely when `PLAUSIBLE_DOMAIN`
   is unset. Tracked: `signup_started`, `signup_completed`,
-  `audit_submitted`, `audit_completed`.
+  `audit_submitted`, `audit_completed`, `photo_plan_submitted`,
+  `photo_plan_completed`.
 
 **SEO**
 - Canonical site URL resolution with zero required config
@@ -135,7 +142,7 @@ the remaining SEO work), see
   a refund/cancellation clause covering the paid subscription.
 
 **Testing**
-- Vitest suite (146 tests across 31 files as of this writing) covering auth
+- Vitest suite (204 tests across 40 files as of this writing) covering auth
   routes (signup/login/logout/change-password/forgot-password/
   reset-password/verify-email/resend-verification), the audit route's
   validation/rate-limit/persistence paths, the billing routes and Stripe
@@ -143,7 +150,8 @@ the remaining SEO work), see
   functions (auth incl. session revocation, rate-limit, bio-staleness,
   emoji, tokens, password-reset, verification, analytics), and the React
   components (upload form, audit results, score dial, coverage checklist,
-  and friends) — with DB/Anthropic/Resend/Stripe calls mocked.
+  and friends) — with DB/Anthropic/Resend/Stripe calls mocked, except
+  `storage.test.ts`, which runs the real SQL against a temporary SQLite file.
 - Playwright end-to-end golden path (`e2e/`, `npm run test:e2e`) running
   against a local SQLite file DB with the Anthropic call short-circuited by
   `E2E_FAKE_ANTHROPIC=1`.
@@ -183,6 +191,8 @@ no component library, etc.).
 ├── app/                          # Next.js App Router — pages, layouts, API routes
 │   ├── api/
 │   │   ├── audit/route.ts        # POST — runs an audit (auth + rate-limit + Anthropic call + persist)
+│   │   ├── audits/[id]/plan/route.ts # PUT — tick or untick an action-plan task
+│   │   ├── photo-plan/route.ts   # POST — runs the photo picker
 │   │   ├── billing/
 │   │   │   ├── checkout/route.ts # POST — Stripe Checkout Session for the monthly plan
 │   │   │   └── portal/route.ts   # POST — Stripe customer portal session
@@ -200,7 +210,10 @@ no component library, etc.).
 │   ├── dashboard/
 │   │   ├── layout.tsx            # noindex/nofollow metadata for everything under /dashboard
 │   │   ├── page.tsx              # new-audit page (renders UploadForm + verification banner)
-│   │   ├── history/page.tsx      # past audits list, newest first
+│   │   ├── history/page.tsx      # past audits + photo plans, newest first
+│   │   ├── history/[id]/page.tsx # saved audit: action plan, comparison, full result
+│   │   ├── photos/page.tsx       # photo picker
+│   │   ├── photos/[id]/page.tsx  # saved photo plan
 │   │   └── settings/page.tsx     # change-password + billing page
 │   ├── login/page.tsx            # login page (renders AuthForm)
 │   ├── signup/page.tsx           # signup page (renders AuthForm)
@@ -223,6 +236,10 @@ no component library, etc.).
 │   ├── ScoreDial.tsx             # circular score gauge (used for overall + per-photo scores)
 │   ├── VerdictBadge.tsx          # feature/keep/refresh/retire badge styling
 │   ├── CoverageChecklist.tsx     # generic checklist UI (used for profile coverage + archetype coverage)
+│   ├── ActionPlan.tsx            # 4-week checklist with saved progress
+│   ├── AuditComparison.tsx       # before/after scores, fixes and slips
+│   ├── PhotoPickerForm.tsx       # photo picker upload; results in PhotoPlanResults.tsx
+│   ├── PhotoInputGrid.tsx        # photo selection UI shared by both forms (with usePhotoFiles.ts, UploadError.tsx)
 │   ├── AuthForm.tsx              # shared login/signup form (mode prop switches behavior)
 │   ├── ChangePasswordForm.tsx    # change-password form
 │   ├── BillingSection.tsx        # upgrade / manage-billing buttons on /dashboard/settings
@@ -233,6 +250,13 @@ no component library, etc.).
 │   └── DashboardNav.tsx          # authenticated-area nav bar + logout
 ├── lib/                          # Server + shared logic, no React
 │   ├── anthropic.ts              # Claude call: prompt, zod schemas, archetype/red-flag constants, runProfileAudit()
+│   ├── audit-result.ts           # stored audit shape + lenient parsing of older rows
+│   ├── audits.ts                 # read saved audits, read/write plan progress
+│   ├── action-plan.ts            # audit → weekly plan items + status (pure)
+│   ├── audit-compare.ts          # before/after comparison of two audits (pure)
+│   ├── photo-picker.ts           # photo picker prompt, schema, runPhotoPicker()
+│   ├── photo-plan-result.ts / photo-plans.ts # stored photo-plan shape / DB access
+│   ├── photo-upload.ts / quota-response.ts   # upload validation and 429s shared by both AI routes
 │   ├── auth.ts                   # password hashing, JWT session issue/verify + revocation, session cookie config
 │   ├── db.ts                     # lazy-initialized Turso client + query() helper
 │   ├── email.ts                  # Resend wrapper (sendEmail) — throws on failure rather than swallowing it
@@ -241,7 +265,7 @@ no component library, etc.).
 │   ├── verification.ts           # send/redeem email-verification tokens
 │   ├── analytics.ts              # isomorphic Plausible trackEvent()
 │   ├── login-rate-limit.ts       # email/IP login lockout (recordLoginAttempt, isLockedOut)
-│   ├── rate-limit.ts             # daily audit cap by plan (dailyAuditLimit, getUserPlan, getAuditsUsedToday)
+│   ├── rate-limit.ts             # token balance + daily abuse cap (getTokenBalance, canRunAudit)
 │   ├── bio-staleness.ts          # pure function comparing current vs. prior transcribed bios
 │   ├── emoji.ts                  # deterministic, grapheme-aware emoji-density calculation
 │   ├── image-client.ts           # 'use client' — browser-side image downscale/compress before upload
@@ -284,6 +308,7 @@ no component library, etc.).
 ├── package.json / package-lock.json
 ├── README.md                     # this file
 ├── OUTSTANDING_WORK.md           # prioritized, spec-level backlog of everything not yet built
+├── NEXT_STEPS_PLAN.md            # plan for the features after the audit, plus positioning/pricing review
 ├── LAUNCH_PLAN.md                # §2.10 launch distribution plan (post-§4)
 ├── FOLLOWUP.md                   # superseded by OUTSTANDING_WORK.md, kept for history
 ├── CLAUDE.md / AGENTS.md         # coding-agent project instructions
@@ -342,6 +367,9 @@ Defined in `schema.sql`:
   transcribed_bio, created_at. `transcribed_bio` is the bio exactly as read
   by the model each audit, kept only to detect an unchanged bio across
   audits (`lib/bio-staleness.ts`) — not shown in the UI as its own field.
+- `plan_progress` — which action-plan tasks are ticked off, per audit. The
+  tasks themselves are derived from the audit's `result`.
+- `photo_plans` — id, user_id, photo_count, result (json text), created_at.
 - `login_attempts` — email/IP-based login lockout log.
 - `revoked_sessions` — per-session logout denylist (`sid` → revoked_at).
 - `password_reset_tokens` / `email_verification_tokens` — SHA-256-hashed,
@@ -368,10 +396,10 @@ where email = 'someone@example.com';
 
 ## Rate limiting
 
-`/api/audit` enforces a token balance, not a flat cap: **1 free token,
+`/api/audit` and `/api/photo-plan` enforce a token balance, not a flat cap: **1 free token,
 granted once at signup; 20 tokens/month while subscribed, reset on every
 successful Stripe invoice** (`lib/rate-limit.ts`). A user's remaining
-balance is derived by counting `audits` rows since their
+balance is derived by counting `audits` and `photo_plans` rows since their
 `token_period_start`, not a mutable counter. A 10/day cap applies
 independently, purely as an abuse guard against burst usage. Exceeding
 either returns a 429 with a message telling the user why. Login attempts
@@ -379,8 +407,8 @@ are separately throttled by email and IP (`lib/login-rate-limit.ts`).
 
 ## Account
 
-- `/dashboard/history` lists past audits (headline, score, date) for the
-  signed-in user, newest first.
+- `/dashboard/history` lists past audits and photo plans for the signed-in
+  user, newest first. Each one opens.
 - `/dashboard/settings` lets a signed-in user change their password (current
   password required) — this signs out every other active session.
 - Forgotten a password? `/forgot-password` emails a reset link
