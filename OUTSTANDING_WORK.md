@@ -273,14 +273,14 @@ at all — unlimited password guesses per email or per IP.
   ungated by IP if unavailable, since email-based lockout still applies).
 
 **Acceptance criteria.**
-- [ ] 6th consecutive failed login for the same email within 15 minutes
+- [x] 6th consecutive failed login for the same email within 15 minutes
   returns 429, not 401.
 - [ ] A successful login is not blocked by *other* accounts' failed
   attempts from the same IP unless the IP-wide cap is independently hit.
 - [ ] Attempt records don't grow unbounded — either a scheduled cleanup job
   or a `created_at`-bounded query (acceptable for v1: don't over-engineer
   cleanup before it's a real storage problem).
-- [ ] Unit tests (feeds into §3) covering: under-threshold attempts pass
+- [x] Unit tests (feeds into §3) covering: under-threshold attempts pass
   through, threshold+1 returns 429, lockout expires after the window.
 
 ### 1.3 Signup account-enumeration
@@ -448,8 +448,8 @@ shouldn't block unrelated feature work), revisited to blocking once the
 team has bandwidth to triage promptly.
 
 **Acceptance criteria.**
-- [ ] `npm audit --audit-level=high` runs in CI on every PR.
-- [ ] Failure mode (warn vs. block) is an explicit, documented choice, not
+- [x] `npm audit --audit-level=high` runs in CI on every PR.
+- [x] Failure mode (warn vs. block) is an explicit, documented choice, not
   a default nobody decided.
 
 ## 2. Search visibility (SEO/SEM)
@@ -705,6 +705,9 @@ CI automatically.
 
 ### 3.1 Wire tests into CI
 
+**Status (2026-12-27): built**, in `.github/workflows/ci.yml`. Still open:
+making it a required check for `main`, which is a GitHub setting.
+
 **Problem.** No `.github/workflows/*.yml` exists today — `npm test` only
 runs when someone remembers to run it locally.
 
@@ -730,8 +733,8 @@ runs when someone remembers to run it locally.
   can't merge with a red CI run.
 
 **Acceptance criteria.**
-- [ ] Workflow runs on every PR and push to main.
-- [ ] `npm run build` succeeds in CI without real external credentials.
+- [x] Workflow runs on every PR and push to main.
+- [x] `npm run build` succeeds in CI without real external credentials.
 - [ ] Branch protection requires this check to pass before merge.
 
 ### 3.2 Component tests

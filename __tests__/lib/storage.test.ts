@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTempDb } from '../helpers/temp-db';
 import { query } from '@/lib/db';
 import {
@@ -105,9 +105,33 @@ describe('saved photo plans', () => {
 });
 
 describe('login lockout', () => {
-  it('runs against a real database (regression: double-quoted SQL strings)', async () => {
-    expect(await isLockedOut('a@example.com', 'ip')).toBe(false);
-    await recordLoginAttempt('a@example.com', 'ip', 0);
-    expect(await isLockedOut('a@example.com', 'ip')).toBe(false);
+  const NOON = Date.parse('2026-06-15T12:00:00Z');
+  const MINUTE = 60_000;
+  const failLogins = async (count: number, email: string, ip: string) => {
+    for (let i = 0; i < count; i++) await recordLoginAttempt(email, ip, 0);
+  };
+
+  // Only Date is faked, so the database client's own timers keep running.
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: NOON }));
+  afterEach(() => vi.useRealTimers());
+
+  it('locks an email after 5 failures and releases it after 15 minutes', async () => {
+    await failLogins(4, 'a@example.com', 'ip1');
+    expect(await isLockedOut('a@example.com', 'ip1')).toBe(false);
+    await failLogins(1, 'a@example.com', 'ip1');
+    expect(await isLockedOut('a@example.com', 'ip2')).toBe(true);
+    expect(await isLockedOut('b@example.com', 'ip1')).toBe(false);
+
+    vi.setSystemTime(NOON + 14 * MINUTE);
+    expect(await isLockedOut('a@example.com', 'ip2')).toBe(true);
+    vi.setSystemTime(NOON + 16 * MINUTE);
+    expect(await isLockedOut('a@example.com', 'ip2')).toBe(false);
+  });
+
+  it('locks an IP after 20 failures across emails and releases it after an hour', async () => {
+    for (let i = 0; i < 20; i++) await failLogins(1, `user${i}@example.com`, 'ip3');
+    expect(await isLockedOut('new@example.com', 'ip3')).toBe(true);
+    vi.setSystemTime(NOON + 61 * MINUTE);
+    expect(await isLockedOut('new@example.com', 'ip3')).toBe(false);
   });
 });
