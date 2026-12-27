@@ -134,4 +134,18 @@ describe('login lockout', () => {
     vi.setSystemTime(NOON + 61 * MINUTE);
     expect(await isLockedOut('new@example.com', 'ip3')).toBe(false);
   });
+
+  it('deletes attempts older than 30 days, as the privacy policy promises', async () => {
+    const emails = async () =>
+      (await query<{ email: string }>('select email from login_attempts order by email')).map(
+        (row) => row.email
+      );
+    await failLogins(1, 'old@example.com', 'ip4');
+    vi.setSystemTime(NOON + 29 * 24 * 60 * MINUTE);
+    await failLogins(1, 'recent@example.com', 'ip4');
+    expect(await emails()).toContain('old@example.com');
+    vi.setSystemTime(NOON + 31 * 24 * 60 * MINUTE);
+    await failLogins(1, 'today@example.com', 'ip4');
+    expect(await emails()).toEqual(['recent@example.com', 'today@example.com']);
+  });
 });

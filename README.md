@@ -142,7 +142,7 @@ the remaining SEO work), see
   a refund/cancellation clause covering the paid subscription.
 
 **Testing**
-- Vitest suite (205 tests across 40 files as of this writing) covering auth
+- Vitest suite (206 tests across 40 files as of this writing) covering auth
   routes (signup/login/logout/change-password/forgot-password/
   reset-password/verify-email/resend-verification), the audit route's
   validation/rate-limit/persistence paths, the billing routes and Stripe
