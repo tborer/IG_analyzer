@@ -8,7 +8,7 @@ against proven dating-profile archetypes, a coverage check on what the audit
 could and couldn't see, bio feedback with a rewrite, and prioritized next actions.
 
 Accounts, audit history, and a Stripe-backed paid plan are built; for the
-prioritized backlog of what isn't (CI, audits from a public profile URL,
+prioritized backlog of what isn't (audits from a public profile URL,
 the remaining SEO work), see
 [`OUTSTANDING_WORK.md`](./OUTSTANDING_WORK.md).
 
@@ -142,7 +142,7 @@ the remaining SEO work), see
   a refund/cancellation clause covering the paid subscription.
 
 **Testing**
-- Vitest suite (204 tests across 40 files as of this writing) covering auth
+- Vitest suite (205 tests across 40 files as of this writing) covering auth
   routes (signup/login/logout/change-password/forgot-password/
   reset-password/verify-email/resend-verification), the audit route's
   validation/rate-limit/persistence paths, the billing routes and Stripe
@@ -155,9 +155,12 @@ the remaining SEO work), see
 - Playwright end-to-end golden path (`e2e/`, `npm run test:e2e`) running
   against a local SQLite file DB with the Anthropic call short-circuited by
   `E2E_FAKE_ANTHROPIC=1`.
+- GitHub Actions (`.github/workflows/ci.yml`) runs lint, unit tests, the
+  production build and the end-to-end suite on every pull request and every
+  push to `main`. `npm audit` runs too, but only warns.
 
 **Not yet built** — see [`OUTSTANDING_WORK.md`](./OUTSTANDING_WORK.md) for
-full specs: wiring the test suites into CI, audits from a public profile URL
+full specs: audits from a public profile URL
 (no manual screenshots), and the remaining search-visibility work (custom
 domain — deliberately skipped for now, Search Console, content hub).
 
@@ -181,7 +184,7 @@ domain — deliberately skipped for now, Search Console, content hub).
 - **npm** as the package manager (`package-lock.json` is committed)
 
 See `OUTSTANDING_WORK.md`'s "Tech stack" section for exact pinned versions
-and a list of what's deliberately *not* in this stack (no ORM, no CI yet,
+and a list of what's deliberately *not* in this stack (no ORM,
 no component library, etc.).
 
 ## Project structure
