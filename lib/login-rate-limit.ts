@@ -15,6 +15,17 @@ export async function recordLoginAttempt(email: string, ip: string, succeeded: n
     'insert into login_attempts (id, email, ip, succeeded, created_at) values (?, ?, ?, ?, ?)',
     [id, email, ip, succeeded, new Date().toISOString()]
   );
+
+  // The privacy policy promises these records are deleted after 30 days.
+  // Best-effort: a failed cleanup must not block a login, and the next
+  // attempt retries it.
+  try {
+    await query("delete from login_attempts where datetime(created_at) < datetime(?, '-30 days')", [
+      new Date().toISOString(),
+    ]);
+  } catch (err) {
+    console.error('Failed to delete old login attempts:', err);
+  }
 }
 
 export async function isLockedOut(email: string, ip: string): Promise<boolean> {
